@@ -109,7 +109,8 @@ verify_app() {
     printf 'Herdr terminal configuration must rely on its isolated XDG root.\n' >&2
     return 1
   fi
-  grep -Fxq "command = /bin/zsh -l -c 'exec herdr'" "$app/Contents/Resources/herdr.ghostty" || {
+  grep -Fxq 'command = /bin/zsh -l -c '"'"'c="$HOME/Library/Application Support/Herdr/herdr-macos.json"; a=""; [ -f "$c" ] && a="$(sed -n "s/.*\"args\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$c" | head -n1)"; exec herdr $a'"'"'' \
+    "$app/Contents/Resources/herdr.ghostty" || {
     printf 'Herdr terminal configuration does not start Herdr.\n' >&2
     return 1
   }
@@ -358,6 +359,14 @@ install_herdr_keys() {
   herdr server reload-config >/dev/null 2>&1 || true
 }
 
+install_herdr_macos_config() {
+  [[ "${HERDR_MACOS_INSTALLER_TESTING:-0}" != 1 ]] || return 0
+  local config_dir="${HOME}/Library/Application Support/Herdr"
+  local config="$config_dir/herdr-macos.json"
+  mkdir -p "$config_dir"
+  [[ -f "$config" ]] || cp "$definition_dir/herdr-macos.example.json" "$config"
+}
+
 set_plist() {
   local plist="$1" key="$2" value="$3"
   /usr/libexec/PlistBuddy -c "Set :$key $value" "$plist" 2>/dev/null ||
@@ -458,6 +467,7 @@ build_app() {
     shasum -a 256 \
       "$definition_dir/herdr.ghostty" \
       "$definition_dir/herdr-keys.toml" \
+      "$definition_dir/herdr-macos.example.json" \
       "$definition_dir/Herdr.svg" \
       "$0" |
       shasum -a 256 |
@@ -466,6 +476,7 @@ build_app() {
   release_id="ghostty-${ghostty_version}-${definition_digest}"
   source_app="$app"
   install_herdr_keys
+  install_herdr_macos_config
   install_app
 }
 

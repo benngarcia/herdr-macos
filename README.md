@@ -75,12 +75,37 @@ The installer owns these paths:
 
 It also adds a managed `[keys]` table to `~/.config/herdr/config.toml`. If that
 file already contains a user-owned `[keys]` table, installation stops instead
-of overwriting it.
+of overwriting it. It also creates
+`~/Library/Application Support/Herdr/herdr-macos.json` once, with an empty
+default, and never overwrites it afterward — that file is yours to edit.
 
 Herdr.app removes an inherited `NO_COLOR` variable so Claude and other terminal
 applications can emit their normal ANSI colors. Its Ghostty configuration lives
 under Herdr's Application Support directory and does not read Ghostty's usual
 configuration files.
+
+## Customizing Herdr.app's launch flags
+
+Herdr.app reads `~/Library/Application Support/Herdr/herdr-macos.json` every
+time it launches:
+
+```json
+{
+  "args": "--remote remote-box"
+}
+```
+
+`args` is appended verbatim (space-split) to `herdr`, so it accepts any flag
+combination `herdr --help` lists — a remote host (`--remote remote-box`,
+which must already work as a plain `ssh remote-box`), a named session
+(`--session work`), both together, or anything else herdr supports. Leave it
+empty (`""`) for a plain local `herdr` launch. Changes take effect the next
+time you open Herdr.app — no reinstall required. Because splitting is
+whitespace-based, flag values containing spaces (e.g. a session name with a
+space in it) aren't supported.
+
+The installer creates this file once with empty `args` and never overwrites
+it afterward, so your setting survives every `./install.sh` rebuild.
 
 ## Development
 
