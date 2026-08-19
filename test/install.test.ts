@@ -48,7 +48,7 @@ async function fixture() {
     await executable(executablePath, "#!/usr/bin/env bash\nexit 0\n");
     await writeFile(
       path.join(app, "Contents", "Resources", "herdr.ghostty"),
-      "command = /bin/zsh -l -c 'exec herdr'\n",
+      await readFile(path.join(appDefinition, "herdr.ghostty"), "utf8"),
     );
     return app;
   };
@@ -105,9 +105,7 @@ describe("Herdr macOS installer", () => {
     );
     expect(
       await readFile(path.join(f.state, "xdg", "ghostty", "config"), "utf8"),
-    ).toBe(
-      "command = /bin/zsh -l -c 'exec herdr'\n",
-    );
+    ).toBe(await readFile(path.join(appDefinition, "herdr.ghostty"), "utf8"));
 
     await f.run("--rollback");
     const rolledBackStat = await lstat(current);
@@ -168,6 +166,51 @@ describe("Herdr macOS installer", () => {
     ).toEqual(["release-three", "release-two"]);
   });
 
+  it("launches herdr with flags read from herdr-macos.json, no rebuild required", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "benos-herdr-launch-"));
+    temporaryRoots.push(root);
+    const bin = path.join(root, "bin");
+    await mkdir(bin, { recursive: true });
+    await executable(
+      path.join(bin, "herdr"),
+      '#!/usr/bin/env bash\nprintf \'args:%s\\n\' "$*"\n',
+    );
+
+    // Extract the real launch command from the shipped Ghostty config, so
+    // this test exercises exactly what Herdr.app runs rather than a copy
+    // that could drift from it.
+    const ghosttyConfig = await readFile(
+      path.join(appDefinition, "herdr.ghostty"),
+      "utf8",
+    );
+    const match = ghosttyConfig.match(/^command = \/bin\/zsh -l -c '(.*)'$/m);
+    if (!match) throw new Error("herdr.ghostty has no command line to extract");
+    const command = match[1];
+
+    const configDir = path.join(root, "Library", "Application Support", "Herdr");
+    await mkdir(configDir, { recursive: true });
+    const run = () =>
+      execFileAsync("sh", ["-c", command], {
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: root },
+      });
+
+    expect((await run()).stdout).toBe("args:\n");
+
+    await writeFile(
+      path.join(configDir, "herdr-macos.json"),
+      '{\n  "args": ""\n}\n',
+    );
+    expect((await run()).stdout).toBe("args:\n");
+
+    await writeFile(
+      path.join(configDir, "herdr-macos.json"),
+      '{\n  "args": "--remote remote-box --session work"\n}\n',
+    );
+    expect((await run()).stdout).toBe(
+      "args:--remote remote-box --session work\n",
+    );
+  });
+
   it("pins the verified source release and isolated Herdr configuration", async () => {
     const source = await readFile(installer, "utf8");
     const config = await readFile(
@@ -175,6 +218,10 @@ describe("Herdr macOS installer", () => {
       "utf8",
     );
     const keys = await readFile(path.join(appDefinition, "herdr-keys.toml"), "utf8");
+    const exampleConfig = await readFile(
+      path.join(appDefinition, "herdr-macos.example.json"),
+      "utf8",
+    );
 
     expect(source).toContain("ghostty_version='1.3.1'");
     expect(source).toContain(
@@ -188,7 +235,11 @@ describe("Herdr macOS installer", () => {
     expect(source).toContain("orderFrontStandardAboutPanel:");
     expect(source).toContain("png2icns");
     expect(config).not.toContain("config-default-files");
-    expect(config).toContain("command = /bin/zsh -l -c 'exec herdr'");
+    expect(config).toContain(
+      'c="$HOME/Library/Application Support/Herdr/herdr-macos.json"',
+    );
+    expect(config).toContain('a="$(sed -n "s/.*\\"args\\"');
+    expect(config).toContain("exec herdr $a");
     expect(config).toContain("env = NO_COLOR=");
     expect(source).toContain('set_plist "$plist" CFBundleExecutable ghostty');
     expect(source).toContain("LSEnvironment:XDG_CONFIG_HOME");
@@ -197,6 +248,9 @@ describe("Herdr macOS installer", () => {
     expect(source).toContain("LICENSE-HERDR-AGPL-3.0.txt");
     expect(source).toContain("LICENSE-GHOSTTY-MIT.txt");
     expect(source).not.toContain("launcher.c");
+    expect(source).toContain("install_herdr_macos_config");
+    expect(source).toContain('local config="$config_dir/herdr-macos.json"');
+    expect(exampleConfig).toContain('"args": ""');
     expect(config).toContain("cmd+t=text:\\x02c");
     expect(config).toContain("cmd+n=text:\\x02N");
     expect(config).not.toContain("cmd+KeyT");

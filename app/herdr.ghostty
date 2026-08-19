@@ -1,6 +1,6 @@
 # Herdr.app terminal configuration.
 # The app sets XDG_CONFIG_HOME to a dedicated Herdr-only directory.
-command = /bin/zsh -l -c 'exec herdr'
+command = /bin/zsh -l -c 'c="$HOME/Library/Application Support/Herdr/herdr-macos.json"; a=""; [ -f "$c" ] && a="$(sed -n "s/.*\"args\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$c" | head -n1)"; exec herdr $a'
 auto-update = off
 env = NO_COLOR=
 
